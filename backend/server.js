@@ -1,6 +1,7 @@
 const express = require('express');
+const path = require('path');
 const cors = require('cors');
-const { insertScan, getAllScans, isPostgres } = require('./db');
+const { insertScan, getAllScans, clearAllScans, isPostgres } = require('./db');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -28,6 +29,11 @@ function validateScanPayload(body) {
 
   return null;
 }
+
+// Serve live web dashboard
+app.get('/', (_req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'index.html'));
+});
 
 // Health check endpoint
 app.get('/health', (_req, res) => {
@@ -83,6 +89,23 @@ app.get('/api/scans', async (_req, res) => {
     return res.status(500).json({
       success: false,
       error: 'Failed to fetch scans from database.',
+    });
+  }
+});
+
+// DELETE /api/scans - Clear all stored scans
+app.delete('/api/scans', async (_req, res) => {
+  try {
+    await clearAllScans();
+    return res.json({
+      success: true,
+      message: 'All scans cleared.',
+    });
+  } catch (err) {
+    console.error('Database clear error:', err);
+    return res.status(500).json({
+      success: false,
+      error: 'Failed to clear scans from database.',
     });
   }
 });

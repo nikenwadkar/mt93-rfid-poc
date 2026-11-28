@@ -104,9 +104,22 @@ async function getAllScans() {
   return result.rows;
 }
 
+async function clearAllScans() {
+  await initDb();
+  if (isPostgres) {
+    const pool = getPgPool();
+    await pool.query('TRUNCATE TABLE scans RESTART IDENTITY');
+    return;
+  }
+
+  const db = getSqliteClient();
+  await db.execute('DELETE FROM scans');
+}
+
 module.exports = {
   initDb,
   insertScan,
   getAllScans,
+  clearAllScans,
   isPostgres,
 };
