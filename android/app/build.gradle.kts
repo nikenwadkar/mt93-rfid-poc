@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.example.mt93rfidpoc"
-    compileSdk = 33
+    compileSdk = 34
 
     defaultConfig {
         applicationId = "com.example.mt93rfidpoc"
