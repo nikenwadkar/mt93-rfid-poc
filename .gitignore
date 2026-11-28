@@ -1,0 +1,15 @@
+.DS_Store
+backend/.env
+backend/.env.local
+backend/node_modules/
+backend/*.db
+backend/*.db-wal
+backend/rfid_scans.db
+backend/.vercel/
+android/.gradle/
+android/.idea/
+android/build/
+android/app/build/
+android/local.properties
+*.apk
+*.aab

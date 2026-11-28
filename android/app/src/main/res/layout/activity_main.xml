@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="16dp"
+    android:background="#F5F7FA">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="MT93 RFID POC"
+        android:textSize="22sp"
+        android:textStyle="bold"
+        android:textColor="#1A237E"
+        android:paddingBottom="8dp" />
+
+    <!-- Server URL Configuration -->
+    <EditText
+        android:id="@+id/etServerUrl"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="Server URL (e.g. http://192.168.1.100:3000)"
+        android:inputType="textUri"
+        android:singleLine="true"
+        android:textSize="14sp"
+        android:padding="10dp"
+        android:background="@android:drawable/edit_text" />
+
+    <!-- Device ID & Tag Type Row -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginTop="8dp">
+
+        <EditText
+            android:id="@+id/etDeviceId"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:hint="Device ID"
+            android:singleLine="true"
+            android:textSize="14sp"
+            android:padding="10dp"
+            android:background="@android:drawable/edit_text" />
+
+        <Spinner
+            android:id="@+id/spinnerType"
+            android:layout_width="130dp"
+            android:layout_height="44dp"
+            android:layout_marginStart="8dp" />
+    </LinearLayout>
+
+    <!-- Handheld-friendly Large Action Buttons -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginTop="12dp">
+
+        <Button
+            android:id="@+id/btnToggleScan"
+            android:layout_width="0dp"
+            android:layout_height="60dp"
+            android:layout_weight="1"
+            android:text="START SCAN"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/btnSimulateScan"
+            android:layout_width="0dp"
+            android:layout_height="60dp"
+            android:layout_weight="1"
+            android:layout_marginStart="8dp"
+            android:text="SIMULATE TAG"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <Button
+        android:id="@+id/btnSync"
+        android:layout_width="match_parent"
+        android:layout_height="64dp"
+        android:layout_marginTop="10dp"
+        android:text="SYNC TO SERVER (0 PENDING)"
+        android:textSize="16sp"
+        android:textStyle="bold"
+        android:enabled="false" />
+
+    <!-- Status Banner -->
+    <TextView
+        android:id="@+id/tvStatus"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:padding="10dp"
+        android:background="#E8EAF6"
+        android:text="Ready. Pull trigger or tap START SCAN."
+        android:textColor="#1A237E"
+        android:textSize="14sp" />
+
+    <!-- Scanned Tags List -->
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/rvScans"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:layout_marginTop="10dp" />
+
+</LinearLayout>
