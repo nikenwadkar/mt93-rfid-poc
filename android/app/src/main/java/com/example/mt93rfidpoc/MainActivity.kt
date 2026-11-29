@@ -16,6 +16,7 @@ import com.example.mt93rfidpoc.network.ScanApiClient
 import com.example.mt93rfidpoc.rfid.RfidScannerManager
 import com.example.mt93rfidpoc.ui.ScanAdapter
 import kotlinx.coroutines.launch
+import java.time.Duration
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
@@ -29,6 +30,7 @@ class MainActivity : AppCompatActivity() {
         // Fixed backend URL pointing to your Vercel custom domain
         private const val DEFAULT_SERVER_URL = "https://rfid.keni.world"
         private const val DEFAULT_DEVICE_ID = "MT93-001"
+        private const val DUPLICATE_COOLDOWN_MS = 5 * 60 * 1000L // 5 minutes
     }
 
     private lateinit var binding: ActivityMainBinding
@@ -162,14 +164,19 @@ class MainActivity : AppCompatActivity() {
     private fun saveScannedTag(epc: String) {
         val deviceId = binding.etDeviceId.text.toString().trim().ifEmpty { DEFAULT_DEVICE_ID }
         val type = binding.spinnerType.selectedItem?.toString() ?: "Box"
-        val timestamp = LocalDateTime.now().format(isoFormatter)
+        val now = LocalDateTime.now()
+        val timestamp = now.format(isoFormatter)
 
         prefs.edit().putString(KEY_DEVICE_ID, deviceId).apply()
 
         lifecycleScope.launch {
-            if (scanDao.existsByEpc(epc)) {
-                binding.tvStatus.text = "Duplicate skipped: $epc"
-                return@launch
+            val latestTs = scanDao.getLatestTimestampForEpc(epc)
+            if (latestTs != null) {
+                val lastTime = runCatching { LocalDateTime.parse(latestTs, isoFormatter) }.getOrNull()
+                if (lastTime != null && Duration.between(lastTime, now).toMillis() < DUPLICATE_COOLDOWN_MS) {
+                    binding.tvStatus.text = "Duplicate skipped (<5 min): $epc"
+                    return@launch
+                }
             }
             val entity = ScanEntity(
                 epc = epc,

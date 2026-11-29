@@ -21,8 +21,8 @@ interface ScanDao {
     @Query("UPDATE scans SET synced = 1 WHERE id = :scanId")
     suspend fun markAsSynced(scanId: Long)
 
-    @Query("SELECT EXISTS(SELECT 1 FROM scans WHERE epc = :epc)")
-    suspend fun existsByEpc(epc: String): Boolean
+    @Query("SELECT timestamp FROM scans WHERE epc = :epc ORDER BY id DESC LIMIT 1")
+    suspend fun getLatestTimestampForEpc(epc: String): String?
 
     @Query("DELETE FROM scans")
     suspend fun deleteAll(): Int
