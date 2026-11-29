@@ -142,6 +142,13 @@ class MainActivity : AppCompatActivity() {
         binding.btnSync.setOnClickListener {
             syncUnsyncedScans()
         }
+
+        binding.btnClearLocal.setOnClickListener {
+            lifecycleScope.launch {
+                scanDao.deleteAll()
+                binding.tvStatus.text = "Local list cleared."
+            }
+        }
     }
 
     private fun updateScanButtonState() {
@@ -160,6 +167,10 @@ class MainActivity : AppCompatActivity() {
         prefs.edit().putString(KEY_DEVICE_ID, deviceId).apply()
 
         lifecycleScope.launch {
+            if (scanDao.existsByEpc(epc)) {
+                binding.tvStatus.text = "Duplicate skipped: $epc"
+                return@launch
+            }
             val entity = ScanEntity(
                 epc = epc,
                 timestamp = timestamp,

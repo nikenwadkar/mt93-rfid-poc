@@ -79,15 +79,32 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <Button
-        android:id="@+id/btnSync"
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="64dp"
-        android:layout_marginTop="10dp"
-        android:text="SYNC TO SERVER (0 PENDING)"
-        android:textSize="16sp"
-        android:textStyle="bold"
-        android:enabled="false" />
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginTop="10dp">
+
+        <Button
+            android:id="@+id/btnSync"
+            android:layout_width="0dp"
+            android:layout_height="64dp"
+            android:layout_weight="2"
+            android:text="SYNC TO SERVER (0 PENDING)"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            android:enabled="false" />
+
+        <Button
+            android:id="@+id/btnClearLocal"
+            android:layout_width="0dp"
+            android:layout_height="64dp"
+            android:layout_weight="1"
+            android:layout_marginStart="8dp"
+            android:text="CLEAR LIST"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+    </LinearLayout>
 
     <!-- Status Banner -->
     <TextView
