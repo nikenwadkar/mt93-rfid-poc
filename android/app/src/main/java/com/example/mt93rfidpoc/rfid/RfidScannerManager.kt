@@ -5,45 +5,66 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
+import com.nlscan.uhf.lib.TagInfo
+import com.nlscan.uhf.lib.UHFManager
+import com.nlscan.uhf.lib.UHFParams
+import com.nlscan.uhf.lib.UHFReader
 import java.util.UUID
 
 /**
- * Handles RFID tag capture on the Newland MT93.
- *
- * Out of the box, this class uses an Intent-based BroadcastReceiver compatible with
- * Newland's NScan / UHF Wedge output (Broadcast mode).
- *
- * If you prefer direct hardware control via the Newland UHF SDK (.aar/.jar),
- * follow the TODO markers below to wire in the SDK's manager and inventory callback.
+ * Handles UHF RFID tag capture on the Newland MT93-U using the Newland UHF SDK (UHFManager)
+ * plus BroadcastReceiver fallback for UHF_RESULT_SEND / NScan intents.
  */
 class RfidScannerManager(
     private val context: Context,
+    private val onStatus: (message: String) -> Unit = {},
     private val onTagScanned: (epc: String) -> Unit
 ) {
 
     companion object {
         private const val TAG = "RfidScannerManager"
-
-        // Default Newland NScan / Wedge broadcast action & extra keys.
-        // Verify these in the MT93's "Scan Settings" / "UHF Wedge" app on the device.
-        const val ACTION_NEWLAND_SCAN_RESULT = "nlscan.action.SCANNER_RESULT"
-        const val ACTION_NEWLAND_UHF_RESULT = "com.nlscan.uhf.ACTION_TAG_SCANNED"
-
-        // Trigger actions for software-initiated scan (optional, depending on MT93 Wedge config)
-        const val ACTION_START_SCAN = "nlscan.action.SCAN_TRIG"
-        const val ACTION_STOP_SCAN = "nlscan.action.STOP_SCAN"
+        private const val ACTION_UHF_RESULT_SEND = "android.intent.action.UHF_RESULT_SEND"
+        private const val ACTION_NEWLAND_SCAN_RESULT = "nlscan.action.SCANNER_RESULT"
+        private const val EPC_DEBOUNCE_MS = 1500L
     }
 
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var uhfManager: UHFManager? = null
     private var isReceiverRegistered = false
+    private var isPoweredOn = false
+    private val recentEpcs = HashMap<String, Long>()
+
     var isScanning: Boolean = false
         private set
+
+    private val tagInventoryListener = object : UHFManager.UHFTagInventoryListener() {
+        override fun onReadingResult(tagInfos: Array<out TagInfo>?) {
+            if (tagInfos == null || tagInfos.isEmpty()) return
+            handleTagInfos(tagInfos)
+        }
+    }
 
     private val scanReceiver = object : BroadcastReceiver() {
         override fun onReceive(ctx: Context?, intent: Intent?) {
             if (intent == null) return
 
-            // Newland NScan / UHF Wedge commonly puts the EPC or barcode string in one of these extras:
+            if (intent.action == ACTION_UHF_RESULT_SEND) {
+                val tagInfos = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableArrayExtra(UHFManager.EXTRA_TAG_INFO, TagInfo::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableArrayExtra(UHFManager.EXTRA_TAG_INFO)
+                }
+                if (tagInfos != null) {
+                    handleTagInfos(tagInfos.filterIsInstance<TagInfo>().toTypedArray())
+                }
+                return
+            }
+
+            // Fallback for barcode/wedge broadcasts
             val epc = intent.getStringExtra("SCAN_BARCODE1")
                 ?: intent.getStringExtra("epc")
                 ?: intent.getStringExtra("uhf_epc")
@@ -51,23 +72,51 @@ class RfidScannerManager(
                 ?: intent.getStringExtra("SCAN_RESULT")
 
             if (!epc.isNullOrBlank()) {
-                val cleaned = epc.trim().uppercase()
-                Log.d(TAG, "Received tag via Intent: $cleaned")
-                onTagScanned(cleaned)
-            } else {
-                Log.w(TAG, "Broadcast received (${intent.action}) without recognized EPC extra.")
+                emitEpc(epc.trim().uppercase())
             }
         }
     }
 
+    private fun handleTagInfos(tagInfos: Array<out TagInfo>) {
+        for (tag in tagInfos) {
+            try {
+                val length = tag.Epclen.toInt()
+                val epcBytes = when {
+                    tag.EpcId != null && length > 0 && tag.EpcId.size >= length ->
+                        tag.EpcId.copyOfRange(0, length)
+                    tag.EpcId != null -> tag.EpcId
+                    else -> continue
+                }
+                val epcHex = UHFReader.bytes_Hexstr(epcBytes)?.trim()?.uppercase()
+                if (!epcHex.isNullOrEmpty()) {
+                    emitEpc(epcHex)
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Error parsing TagInfo", e)
+            }
+        }
+    }
+
+    private fun emitEpc(epc: String) {
+        val now = System.currentTimeMillis()
+        synchronized(recentEpcs) {
+            val lastSeen = recentEpcs[epc] ?: 0L
+            if (now - lastSeen < EPC_DEBOUNCE_MS) return
+            recentEpcs[epc] = now
+        }
+        mainHandler.post {
+            onTagScanned(epc)
+        }
+    }
+
     /**
-     * Call in Activity.onStart() or onResume().
+     * Call in Activity.onStart(). Powers on the MT93 UHF module and registers listeners.
      */
     fun register() {
         if (!isReceiverRegistered) {
             val filter = IntentFilter().apply {
+                addAction(ACTION_UHF_RESULT_SEND)
                 addAction(ACTION_NEWLAND_SCAN_RESULT)
-                addAction(ACTION_NEWLAND_UHF_RESULT)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 context.registerReceiver(scanReceiver, filter, Context.RECEIVER_EXPORTED)
@@ -76,68 +125,106 @@ class RfidScannerManager(
                 context.registerReceiver(scanReceiver, filter)
             }
             isReceiverRegistered = true
-            Log.d(TAG, "RFID BroadcastReceiver registered.")
         }
 
-        // TODO: NEWLAND UHF SDK INTEGRATION (Step 1 - Initialize SDK)
-        // Example:
-        // uhfManager = UhfManager.getInstance()
-        // uhfManager?.open(context)
-        // uhfManager?.setPower(30) // dBm (e.g. 5..30)
+        try {
+            if (uhfManager == null) {
+                uhfManager = UHFManager.getInstance(context)
+            }
+            val mgr = uhfManager
+            if (mgr == null) {
+                mainHandler.post { onStatus("UHF hardware not detected (use SIMULATE TAG).") }
+                return
+            }
+
+            if (!isPoweredOn) {
+                val state = mgr.powerOn()
+                Log.d(TAG, "powerOn state: $state")
+                if (state == UHFReader.READER_STATE.OK_ERR) {
+                    isPoweredOn = true
+                    mgr.registerTagInventoryListener(tagInventoryListener)
+                    mainHandler.post { onStatus("UHF Reader Ready. Pull trigger or tap START SCAN.") }
+                } else {
+                    mainHandler.post { onStatus("UHF powerOn failed: $state") }
+                }
+            } else {
+                mgr.registerTagInventoryListener(tagInventoryListener)
+            }
+        } catch (e: Throwable) {
+            Log.e(TAG, "UHF init error", e)
+            mainHandler.post { onStatus("UHF init error: ${e.message}") }
+        }
     }
 
     /**
-     * Call in Activity.onStop() or onPause().
+     * Call in Activity.onStop(). Stops scanning and powers off the UHF module.
      */
     fun unregister() {
         if (isScanning) {
             stopScanning()
         }
+        try {
+            uhfManager?.unRegisterTagInventoryListener(tagInventoryListener)
+            if (isPoweredOn) {
+                uhfManager?.powerOff()
+                isPoweredOn = false
+            }
+        } catch (e: Throwable) {
+            Log.e(TAG, "UHF shutdown error", e)
+        }
+
         if (isReceiverRegistered) {
             try {
                 context.unregisterReceiver(scanReceiver)
             } catch (_: IllegalArgumentException) {
             }
             isReceiverRegistered = false
-            Log.d(TAG, "RFID BroadcastReceiver unregistered.")
+        }
+    }
+
+    /**
+     * Starts continuous UHF tag inventory on the MT93.
+     */
+    fun startScanning(): Boolean {
+        val mgr = uhfManager
+        if (mgr == null || !isPoweredOn) {
+            mainHandler.post { onStatus("UHF reader not ready.") }
+            return false
         }
 
-        // TODO: NEWLAND UHF SDK INTEGRATION (Step 4 - Release SDK)
-        // Example:
-        // uhfManager?.close()
+        return try {
+            mgr.setParam(
+                UHFParams.INV_CLEAR_CACHE.KEY,
+                UHFParams.INV_CLEAR_CACHE.PARAM_INV_CLEAR_CACHE,
+                "1"
+            )
+            val state = mgr.startTagInventory()
+            Log.d(TAG, "startTagInventory state: $state")
+            if (state == UHFReader.READER_STATE.OK_ERR) {
+                isScanning = true
+                true
+            } else {
+                mainHandler.post { onStatus("Start scan failed: $state") }
+                false
+            }
+        } catch (e: Throwable) {
+            Log.e(TAG, "startScanning error", e)
+            mainHandler.post { onStatus("Scan error: ${e.message}") }
+            false
+        }
     }
 
     /**
-     * Starts UHF inventory / triggers the MT93 scanner.
-     */
-    fun startScanning() {
-        isScanning = true
-
-        // Option A (Intent Wedge): Ask NScan / Wedge to trigger a read
-        context.sendBroadcast(Intent(ACTION_START_SCAN))
-
-        // TODO: NEWLAND UHF SDK INTEGRATION (Step 2 - Start Inventory)
-        // Replace or supplement the broadcast above with direct SDK inventory:
-        // uhfManager?.startInventory { tagInfo ->
-        //     val epcHex = tagInfo.epcHexString?.trim()?.uppercase()
-        //     if (!epcHex.isNullOrEmpty()) {
-        //         onTagScanned(epcHex)
-        //     }
-        // }
-    }
-
-    /**
-     * Stops UHF inventory.
+     * Stops UHF tag inventory.
      */
     fun stopScanning() {
         isScanning = false
-
-        // Option A (Intent Wedge):
-        context.sendBroadcast(Intent(ACTION_STOP_SCAN))
-
-        // TODO: NEWLAND UHF SDK INTEGRATION (Step 3 - Stop Inventory)
-        // Example:
-        // uhfManager?.stopInventory()
+        try {
+            val state = uhfManager?.stopTagInventory()
+            Log.d(TAG, "stopTagInventory state: $state")
+        } catch (e: Throwable) {
+            Log.e(TAG, "stopScanning error", e)
+        }
     }
 
     /**

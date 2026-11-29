@@ -111,9 +111,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupScanner() {
-        scannerManager = RfidScannerManager(this) { epc ->
-            saveScannedTag(epc)
-        }
+        scannerManager = RfidScannerManager(
+            context = this,
+            onStatus = { message ->
+                binding.tvStatus.text = message
+            },
+            onTagScanned = { epc ->
+                saveScannedTag(epc)
+            }
+        )
     }
 
     private fun setupButtons() {
@@ -122,8 +128,9 @@ class MainActivity : AppCompatActivity() {
                 scannerManager.stopScanning()
                 binding.tvStatus.text = "Scanner stopped."
             } else {
-                scannerManager.startScanning()
-                binding.tvStatus.text = "Listening for RFID tags..."
+                if (scannerManager.startScanning()) {
+                    binding.tvStatus.text = "Scanning for UHF RFID tags..."
+                }
             }
             updateScanButtonState()
         }

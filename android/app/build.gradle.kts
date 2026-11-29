@@ -41,10 +41,8 @@ android {
 }
 
 dependencies {
-    // TODO: NEWLAND UHF SDK INTEGRATION
-    // If using the Newland UHF SDK .aar / .jar instead of Intent-based BroadcastReceiver,
-    // place the SDK file in app/libs/ and uncomment:
-    // implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.jar", "*.aar"))))
+    // Newland MT93 UHF SDK JARs (in app/libs/) + native .so libs (in app/src/main/jniLibs/)
+    implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.jar", "*.aar"))))
 
     implementation("androidx.core:core-ktx:1.12.0")
     implementation("androidx.appcompat:appcompat:1.6.1")
